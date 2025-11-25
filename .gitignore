@@ -1,0 +1,66 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Runtime data
+pids
+*.pid
+*.seed
+*.pid.lock
+
+# Dependency directories
+node_modules/
+.pnp/
+.pnp.js
+
+# Coverage
+coverage/
+.nyc_output/
+
+# Build / dist output
+dist/
+build/
+out/
+.next/
+
+# Caches
+.cache/
+.parcel-cache/
+.vite/
+.eslintcache
+.stylelintcache
+
+# Env files
+.env
+.env.*
+
+# IDE/editor
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/tasks.json
+
+# OS / misc
+.DS_Store
+Thumbs.db
+
+# Optional lockfiles (uncomment to ignore if desired)
+# package-lock.json
+# yarn.lock
+# pnpm-lock.yaml
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Debug output
+debug.log
+
+# Temp files
+tmp/
+*.swp
+
