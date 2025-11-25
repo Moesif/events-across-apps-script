@@ -2,8 +2,14 @@
 
 Fetch aggregated event cardinalities per app (one auth token per app) over a date range, with optional cumulative sums.
 
+## Background
+
+In Moesif, Management API keys (tokens) are scoped per app for security. Even within the same organization, to fetch data across multiple apps for comparison you must obtain a separate Management API key for each app. Thus we created this script to fetch from different app and combine them into a single result.
+
 ## Requirements
-- Node.js >= 18 (for built-in `fetch` alternative we used native `https` only) no external deps required.
+
+- Node.js 18 or newer. Uses native HTTPS; no external dependencies required.
+- One Management API key per app, each with at least the `READ EVENTS` permission.
 
 ## Usage
 ```
@@ -16,7 +22,7 @@ node index.js \
   --cumulative true
 ```
 
-Optional: `--baseUrl` override (defaults to `https://www.moesif.com/api/search/88:210/count/events`).
+Optional: `--baseUrl` override (defaults to `https://api.moesif.com/v1/search/~/count/events`).
 
 ## Output
 JSON printed to stdout:

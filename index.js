@@ -204,7 +204,6 @@ async function main() {
 	const cumulative = (args.cumulative || 'false').toLowerCase() === 'true';
 	const baseUrl = args.baseUrl || 'https://api.moesif.com/v1/search/~/count/events';
 	const debug = (args.debug || 'false').toLowerCase() === 'true';
-  // 'https://www.moesif.com/api/search/88:210/count/events';
 	if (!from || !to) {
 		console.error('Missing --from or --to');
 		process.exit(1);
