@@ -9,8 +9,8 @@ Fetch aggregated event cardinalities per app (one auth token per app) over a dat
 ```
 node index.js \
   --tokens TOKEN_FOR_APP1,TOKEN_FOR_APP2 \
-  --from 2025-10-28T21:35:47.000 \
-  --to 2025-11-28T22:35:47.000 \
+  --from 2025-10-28T21:35:47.000Z \
+  --to 2025-11-28T22:35:47.000Z \
   --interval 1d \
   --timeZone America/Los_Angeles \
   --cumulative true
@@ -30,6 +30,7 @@ JSON printed to stdout:
   "apps": [
     {
       "app": "appNameFromJwt",
+      "status": "ok",
       "total_cardinality": 123,
       "points": [
         {
@@ -47,3 +48,4 @@ JSON printed to stdout:
 - App name derived from JWT payload field `app`, fallback to `app_id` or `application`.
 - Cumulative values only present when `--cumulative true`.
 - Errors per token included with `{ app, error }` entries.
+- `status` values: `ok` (parsed), `no-data` (no aggregations but hits present), `empty-response`, `unrecognized-format`.

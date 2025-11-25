@@ -4,8 +4,8 @@
 // Usage example:
 //   node index.js \
 //     --tokens TOKEN1,TOKEN2 \
-//     --from 2025-10-28T21:35:47.000 \
-//     --to 2025-11-28T22:35:47.000 \
+//     --from 2025-10-28T21:35:47.000Z \
+//     --to 2025-11-28T22:35:47.000Z \
 //     --interval 1d \
 //     --timeZone America/Los_Angeles \
 //     --cumulative true
@@ -124,19 +124,70 @@ async function fetchForToken(baseUrl, token, from, to, interval, timeZone, cumul
 	}
 }
 
-function transformResponse(app, json, cumulative) {
-	if (!json || !json.aggregations || !json.aggregations.entTmSrs || !json.aggregations.entTmSrs['request.time']) {
-		return { app, points: [], error: 'Unexpected response format' };
+function transformResponse(app, json, cumulative, debug) {
+	if (!json) {
+		return { app, points: [], status: 'empty-response', raw: debug ? json : undefined };
 	}
-	const timeAgg = json.aggregations.entTmSrs['request.time'];
-	const totalCard = json.aggregations.entTmSrs['_id|cardinality'] ? json.aggregations.entTmSrs['_id|cardinality'].value : null;
-	const times = timeAgg.buckets || [];
-	const points = times.map(t => ({
+	// Graceful no-data: if no aggregations but hits exist, consider it no-data.
+	if (!json.aggregations && json.hits) {
+		let totalHits = null;
+		try {
+			if (typeof json.hits.total === 'number') totalHits = json.hits.total;
+			else if (json.hits.total && typeof json.hits.total.value === 'number') totalHits = json.hits.total.value;
+		} catch (_) {}
+		return { app, points: [], status: 'no-data', total_hits: totalHits };
+	}
+	const agg = json.aggregations;
+	let totalCard = null;
+	let timeBuckets = [];
+	let pathUsed = null;
+
+	// Path 1: current simplified structure entTmSrs -> request.time
+	if (agg && agg.entTmSrs && agg.entTmSrs['request.time']) {
+		const timeAgg = agg.entTmSrs['request.time'];
+		pathUsed = 'aggregations.entTmSrs["request.time"]';
+		if (agg.entTmSrs['_id|cardinality']) {
+			totalCard = agg.entTmSrs['_id|cardinality'].value;
+		}
+		timeBuckets = timeAgg.buckets || [];
+	}
+	// Path 2: legacy structure with app_id terms
+	else if (agg && agg.entTmSrs && agg.entTmSrs.app_id && Array.isArray(agg.entTmSrs.app_id.buckets)) {
+		pathUsed = 'aggregations.entTmSrs.app_id.buckets[*]["request.time"]';
+		for (const b of agg.entTmSrs.app_id.buckets) {
+			if (b['request.time']) {
+				if (b['_id|cardinality'] && totalCard === null) totalCard = b['_id|cardinality'].value;
+				timeBuckets.push(...(b['request.time'].buckets || []));
+			}
+		}
+	}
+	// Path 3: direct histogram without entTmSrs wrapper
+	else if (agg && agg['request.time']) {
+		pathUsed = 'aggregations["request.time"]';
+		const timeAgg = agg['request.time'];
+		timeBuckets = timeAgg.buckets || [];
+		if (agg['_id|cardinality']) totalCard = agg['_id|cardinality'].value;
+	}
+
+	if (!timeBuckets.length && pathUsed === null) {
+		const topKeys = Object.keys(json);
+		return {
+			app,
+			points: [],
+			status: 'unrecognized-format',
+			availableKeys: topKeys,
+			aggregationsKeys: agg ? Object.keys(agg) : undefined,
+			rawSample: debug ? JSON.stringify(json).slice(0, 1000) : undefined
+		};
+	}
+
+	const points = timeBuckets.map(t => ({
 		key: t.key_as_string || t.key,
 		cardinality: t['_id|cardinality'] ? t['_id|cardinality'].value : null,
 		cumulative: cumulative && t['_id|cardinality|accumulate'] ? t['_id|cardinality|accumulate'].value : null
 	}));
-	return { app, total_cardinality: totalCard, points };
+
+	return { app, total_cardinality: totalCard, points, path: debug ? pathUsed : undefined, status: 'ok' };
 }
 
 async function main() {
@@ -151,7 +202,9 @@ async function main() {
 	const interval = args.interval || '1d';
 	const timeZone = args.timeZone || 'UTC';
 	const cumulative = (args.cumulative || 'false').toLowerCase() === 'true';
-	const baseUrl = args.baseUrl || 'https://www.moesif.com/api/search/88:210/count/events';
+	const baseUrl = args.baseUrl || 'https://api.moesif.com/v1/search/~/count/events';
+	const debug = (args.debug || 'false').toLowerCase() === 'true';
+  // 'https://www.moesif.com/api/search/88:210/count/events';
 	if (!from || !to) {
 		console.error('Missing --from or --to');
 		process.exit(1);
@@ -164,11 +217,14 @@ async function main() {
 		if (fetched.error) {
 			results.push({ app: fetched.app, error: fetched.error });
 		} else {
-			const transformed = transformResponse(fetched.app, fetched.json, cumulative);
+			const transformed = transformResponse(fetched.app, fetched.json, cumulative, debug);
 			results.push(transformed);
+			if (debug && transformed.error) {
+				console.error(`Debug (${fetched.app}): keys=${Object.keys(fetched.json)} pathUsed=${transformed.path}`);
+			}
 		}
 	}
-	const output = { from, to, interval, timeZone, cumulative, apps: results };
+	const output = { from, to, interval, timeZone, cumulative, debug, apps: results };
 	console.log(JSON.stringify(output, null, 2));
 }
 
